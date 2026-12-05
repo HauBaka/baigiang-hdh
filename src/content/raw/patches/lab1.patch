@@ -1,0 +1,732 @@
+diff --git a/Makefile b/Makefile
+index fdb9a65..90a9686 100644
+--- a/Makefile
++++ b/Makefile
+@@ -151,6 +151,7 @@ UPROGS=\
+ 	$U/_dorphan\
+ 	$U/_sync\
+ 	$U/_trace\
++	$U/_sysinfotest\
+ 
+ fs.img: mkfs/mkfs README $(UPROGS)
+ 	mkfs/mkfs fs.img README $(UPROGS)
+diff --git a/kernel/defs.h b/kernel/defs.h
+index 0ae6896..a336efc 100644
+--- a/kernel/defs.h
++++ b/kernel/defs.h
+@@ -138,6 +138,12 @@ int             fetchstr(uint64, char*, int);
+ int             fetchaddr(uint64, uint64*);
+ void            syscall();
+ 
++// sysinfo
++struct sysinfo;
++void            sysinfoinit(void);
++void            collect_files(struct sysinfo *);
++void            collect_procs(struct sysinfo *);
++
+ // trap.c
+ extern uint     ticks;
+ void            trapinit(void);
+diff --git a/kernel/file.c b/kernel/file.c
+index 31693e9..e708bbb 100644
+--- a/kernel/file.c
++++ b/kernel/file.c
+@@ -12,6 +12,7 @@
+ #include "file.h"
+ #include "stat.h"
+ #include "proc.h"
++#include "sysinfo.h"
+ 
+ struct devsw devsw[NDEV];
+ struct {
+@@ -177,3 +178,22 @@ filewrite(struct file *f, uint64 addr, int n)
+ 
+   return ret;
+ }
++
++// Ghi cac file dang mo (ref > 0) vao s->files.
++void
++collect_files(struct sysinfo *s)
++{
++  acquire(&ftable.lock);
++  for (struct file *f = ftable.file; f < ftable.file + NFILE; f++) {
++    if (f->ref == 0)
++      continue;
++    struct fileinfo *fi = &s->files[s->o_files++];
++    fi->id = (uint64)f;
++    fi->type = f->type;
++    fi->readable = f->readable;
++    fi->writable = f->writable;
++    fi->ref = f->ref;
++    fi->n_procs = 0;
++  }
++  release(&ftable.lock);
++}
+diff --git a/kernel/main.c b/kernel/main.c
+index df58e32..73003bb 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -20,6 +20,7 @@ main()
+     kvminit();          // create kernel page table
+     kvminithart();      // turn on paging
+     procinit();         // process table
++    sysinfoinit();      // khoa cua sysinfo
+     trapinit();         // trap vectors
+     trapinithart();     // install kernel trap vector
+     plicinit();         // set up interrupt controller
+diff --git a/kernel/proc.c b/kernel/proc.c
+index 368b92c..30bdc4f 100644
+--- a/kernel/proc.c
++++ b/kernel/proc.c
+@@ -5,6 +5,7 @@
+ #include "spinlock.h"
+ #include "proc.h"
+ #include "defs.h"
++#include "sysinfo.h"
+ 
+ struct cpu cpus[NCPU];
+ 
+@@ -124,6 +125,7 @@ allocproc(void)
+ found:
+   p->pid = allocpid();
+   p->state = USED;
++  p->nsched = 0;
+ 
+   // Allocate a trapframe page.
+   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
+@@ -275,7 +277,7 @@ kfork(void)
+     return -1;
+   }
+   np->sz = p->sz;
+-  np->tracemask=p->tracemask;
++  np->tracemask = p->tracemask;
+ 
+   // copy saved user registers.
+   *(np->trapframe) = *(p->trapframe);
+@@ -451,6 +453,7 @@ scheduler(void)
+         // to release its lock and then reacquire it
+         // before jumping back to us.
+         p->state = RUNNING;
++        p->nsched++;
+         c->proc = p;
+         swtch(&c->context, &p->context);
+ 
+@@ -703,3 +706,42 @@ procdump(void)
+     printk("\n");
+   }
+ }
++
++// Ghi cac process khac UNUSED vao s->processes.
++// Chay sau collect_files() de khop file theo dia chi.
++void
++collect_procs(struct sysinfo *s)
++{
++  acquire(&wait_lock); // bao ve p->parent, lay truoc p->lock
++  for (struct proc *p = proc; p < &proc[NPROC]; p++) {
++    acquire(&p->lock);
++    if (p->state == UNUSED) {
++      release(&p->lock);
++      continue;
++    }
++
++    struct processinfo *pi = &s->processes[s->n_procs++];
++    pi->pid = p->pid;
++    pi->state = p->state;
++    pi->p_pid = p->parent ? p->parent->pid : 0;
++    pi->sched_events = p->nsched;
++    pi->n_files = 0;
++
++    for (int i = 0; i < NOFILE; i++) {
++      if (p->ofile[i] == 0)
++        continue;
++      for (int j = 0; j < s->o_files; j++) {
++        struct fileinfo *fi = &s->files[j];
++        if (fi->id != (uint64)p->ofile[i])
++          continue;
++        pi->ofiles[pi->n_files++] = j;
++        // moi pid chi ghi 1 lan (process duoc duyet lan luot)
++        if (fi->n_procs == 0 || fi->pids[fi->n_procs - 1] != p->pid)
++          fi->pids[fi->n_procs++] = p->pid;
++        break;
++      }
++    }
++    release(&p->lock);
++  }
++  release(&wait_lock);
++}
+diff --git a/kernel/proc.h b/kernel/proc.h
+index c9d34ac..abd9e55 100644
+--- a/kernel/proc.h
++++ b/kernel/proc.h
+@@ -101,5 +101,6 @@ struct proc {
+   struct file *ofile[NOFILE];  // Open files
+   struct inode *cwd;           // Current directory
+   char name[16];               // Process name (debugging)
+-  uint64 tracemask;              // Trace mask for system calls
++  uint64 tracemask;            // Trace mask for system calls
++  uint64 nsched;
+ };
+diff --git a/kernel/syscall.c b/kernel/syscall.c
+index 309a081..6252278 100644
+--- a/kernel/syscall.c
++++ b/kernel/syscall.c
+@@ -104,6 +104,7 @@ extern uint64 sys_mkdir(void);
+ extern uint64 sys_close(void);
+ extern uint64 sys_sync(void);
+ extern uint64 sys_trace(void);
++extern uint64 sys_sysinfo(void);
+ 
+ // An array mapping syscall numbers from syscall.h
+ // to the function that handles the system call.
+@@ -132,10 +133,12 @@ static uint64 (*syscalls[])(void) = {
+   [SYS_close]   = sys_close,
+   [SYS_sync]    = sys_sync,
+   [SYS_trace]   = sys_trace,
++  [SYS_sysinfo] = sys_sysinfo,
+   // clang-format on
+ };
+ 
+ static char *syscall_names[] = {
++  // clang-format off
+   [SYS_fork]   = "fork",
+   [SYS_exit]   = "exit",
+   [SYS_wait]   = "wait",
+@@ -159,6 +162,8 @@ static char *syscall_names[] = {
+   [SYS_close]  = "close",
+   [SYS_sync]   = "sync",
+   [SYS_trace]  = "trace",
++  [SYS_sysinfo] = "sysinfo",
++  // clang-format on
+ };
+ 
+ void
+diff --git a/kernel/syscall.h b/kernel/syscall.h
+index 18da7d7..8cd536d 100644
+--- a/kernel/syscall.h
++++ b/kernel/syscall.h
+@@ -1,24 +1,25 @@
+ // System call numbers
+-#define SYS_fork   1
+-#define SYS_exit   2
+-#define SYS_wait   3
+-#define SYS_pipe   4
+-#define SYS_read   5
+-#define SYS_kill   6
+-#define SYS_exec   7
+-#define SYS_fstat  8
+-#define SYS_chdir  9
+-#define SYS_dup    10
+-#define SYS_getpid 11
+-#define SYS_sbrk   12
+-#define SYS_pause  13
+-#define SYS_uptime 14
+-#define SYS_open   15
+-#define SYS_write  16
+-#define SYS_mknod  17
+-#define SYS_unlink 18
+-#define SYS_link   19
+-#define SYS_mkdir  20
+-#define SYS_close  21
+-#define SYS_sync   22
+-#define SYS_trace  23
+\ No newline at end of file
++#define SYS_fork    1
++#define SYS_exit    2
++#define SYS_wait    3
++#define SYS_pipe    4
++#define SYS_read    5
++#define SYS_kill    6
++#define SYS_exec    7
++#define SYS_fstat   8
++#define SYS_chdir   9
++#define SYS_dup     10
++#define SYS_getpid  11
++#define SYS_sbrk    12
++#define SYS_pause   13
++#define SYS_uptime  14
++#define SYS_open    15
++#define SYS_write   16
++#define SYS_mknod   17
++#define SYS_unlink  18
++#define SYS_link    19
++#define SYS_mkdir   20
++#define SYS_close   21
++#define SYS_sync    22
++#define SYS_trace   23
++#define SYS_sysinfo 24
+diff --git a/kernel/sysinfo.h b/kernel/sysinfo.h
+new file mode 100644
+index 0000000..e498992
+--- /dev/null
++++ b/kernel/sysinfo.h
+@@ -0,0 +1,28 @@
++#ifndef SYSINFO_H
++#define SYSINFO_H
++
++// mot file dang mo
++struct fileinfo {
++  uint64 id; // dia chi struct file
++  int type;  // FD_PIPE/FD_INODE/FD_DEVICE
++  int readable, writable;
++  int ref;         // so fd tro toi file
++  int n_procs;     // so process giu file
++  int pids[NPROC]; // pid cac process giu file
++};
++
++struct processinfo {
++  int pid, state, p_pid; // p_pid = 0 neu khong co cha
++  uint64 sched_events;   // so lan duoc schedule
++  int n_files;           // so fd dang mo
++  int ofiles[NOFILE];    // chi so vao files[]
++};
++
++struct sysinfo {
++  int o_files; // so file hop le
++  int n_procs; // so process hop le
++  struct fileinfo files[NFILE];
++  struct processinfo processes[NPROC];
++};
++
++#endif
+diff --git a/kernel/sysproc.c b/kernel/sysproc.c
+index 2312703..7304129 100644
+--- a/kernel/sysproc.c
++++ b/kernel/sysproc.c
+@@ -4,8 +4,10 @@
+ #include "param.h"
+ #include "memlayout.h"
+ #include "spinlock.h"
++#include "sleeplock.h"
+ #include "proc.h"
+ #include "vm.h"
++#include "sysinfo.h"
+ 
+ uint64
+ sys_exit(void)
+@@ -118,4 +120,34 @@ sys_trace(void)
+   argint(0, &mask);
+   myproc()->tracemask = mask;
+   return 0;
+-}
+\ No newline at end of file
++}
++
++// struct sysinfo ~35KB nen de static; khoa de moi lan chi 1 process dung
++static struct sysinfo sysinfo_buf;
++static struct sleeplock sysinfo_lock;
++
++void
++sysinfoinit(void)
++{
++  initsleeplock(&sysinfo_lock, "sysinfo");
++}
++
++uint64
++sys_sysinfo(void)
++{
++  uint64 addr;
++  int r;
++
++  argaddr(0, &addr);
++
++  acquiresleep(&sysinfo_lock);
++  sysinfo_buf.o_files = 0;
++  sysinfo_buf.n_procs = 0;
++  collect_files(&sysinfo_buf);
++  collect_procs(&sysinfo_buf);
++  r = copyout(myproc()->pagetable, myproc()->sz, addr, (char *)&sysinfo_buf,
++              sizeof(sysinfo_buf));
++  releasesleep(&sysinfo_lock);
++
++  return r < 0 ? -1 : 0;
++}
+diff --git a/user/sysinfotest.c b/user/sysinfotest.c
+new file mode 100644
+index 0000000..2362e2a
+--- /dev/null
++++ b/user/sysinfotest.c
+@@ -0,0 +1,351 @@
++// Kiem thu sysinfo(): chup truoc/sau moi thao tac roi so sanh.
++
++#include "kernel/types.h"
++#include "kernel/param.h"
++#include "kernel/stat.h"
++#include "kernel/fcntl.h"
++#include "kernel/sysinfo.h"
++#include "user/user.h"
++
++// gia tri enum cua kernel
++#define FD_PIPE  1
++#define FD_INODE 2
++#define ZOMBIE   5
++
++// struct lon (~35KB), khong dat tren stack
++static struct sysinfo before, after;
++static int total, failed;
++
++static void
++check(int ok, char *msg)
++{
++  total++;
++  if (!ok)
++    failed++;
++  printf("  [%s] %s\n", ok ? "PASS" : "FAIL", msg);
++}
++
++static void
++snap(struct sysinfo *s)
++{
++  if (sysinfo(s) < 0) {
++    printf("sysinfo() failed\n");
++    exit(1);
++  }
++}
++
++static struct processinfo *
++find_proc(struct sysinfo *s, int pid)
++{
++  for (int i = 0; i < s->n_procs; i++)
++    if (s->processes[i].pid == pid)
++      return &s->processes[i];
++  return 0;
++}
++
++static struct fileinfo *
++find_file(struct sysinfo *s, uint64 id)
++{
++  for (int i = 0; i < s->o_files; i++)
++    if (s->files[i].id == id)
++      return &s->files[i];
++  return 0;
++}
++
++// so fd cua process pid trong s, -1 neu khong thay process
++static int
++n_files_of(struct sysinfo *s, int pid)
++{
++  struct processinfo *p = find_proc(s, pid);
++  return p ? p->n_files : -1;
++}
++
++// sched_events cua process pid trong s, -1 neu khong thay process
++static int
++sched_of(struct sysinfo *s, int pid)
++{
++  struct processinfo *p = find_proc(s, pid);
++  return p ? (int)p->sched_events : -1;
++}
++
++static int
++has_pid(struct fileinfo *f, int pid)
++{
++  for (int i = 0; i < f->n_procs; i++)
++    if (f->pids[i] == pid)
++      return 1;
++  return 0;
++}
++
++// file co trong after nhung khong co trong before
++static struct fileinfo *
++new_file(int nth)
++{
++  for (int i = 0; i < after.o_files; i++)
++    if (!find_file(&before, after.files[i].id) && nth-- == 0)
++      return &after.files[i];
++  return 0;
++}
++
++// in ket qua sysinfo
++static void
++show(struct sysinfo *s)
++{
++  printf("Open files: %d\n", s->o_files);
++  for (int i = 0; i < s->o_files; i++) {
++    struct fileinfo *f = &s->files[i];
++    printf("  file %d: type=%d mode=%c%c ref=%d pids=", i, f->type,
++           f->readable ? 'r' : '-', f->writable ? 'w' : '-', f->ref);
++    for (int k = 0; k < f->n_procs; k++)
++      printf("%d ", f->pids[k]);
++    printf("\n");
++  }
++  printf("Processes: %d\n", s->n_procs);
++  for (int i = 0; i < s->n_procs; i++) {
++    struct processinfo *p = &s->processes[i];
++    printf("  pid %d: state=%d ppid=%d sched=%d files=", p->pid, p->state,
++           p->p_pid, (int)p->sched_events);
++    for (int k = 0; k < p->n_files; k++)
++      printf("%d ", p->ofiles[k]);
++    printf("\n");
++  }
++}
++
++// ---------------------------------------------------------------- tests
++
++static void
++test_open_close(void)
++{
++  printf("Test 1: open / close\n");
++  int me = getpid();
++
++  snap(&before);
++  int n = n_files_of(&before, me);
++  int fd = open("README", O_RDONLY);
++  snap(&after);
++
++  struct fileinfo *f = new_file(0);
++  check(after.o_files == before.o_files + 1, "open: so file mo +1");
++  check(f && f->type == FD_INODE, "type = INODE");
++  check(f && f->readable && !f->writable, "mode = read-only");
++  check(f && f->ref == 1, "ref = 1");
++  check(f && f->n_procs == 1 && has_pid(f, me), "chi process nay giu file");
++  check(n_files_of(&after, me) == n + 1, "n_files cua process +1");
++
++  int fd2 = open("README", O_RDONLY);
++  snap(&after);
++  check(after.o_files == before.o_files + 2,
++        "open lan 2: tao struct file khac");
++
++  close(fd);
++  close(fd2);
++  snap(&after);
++  check(after.o_files == before.o_files, "close het: o_files ve nhu cu");
++}
++
++static void
++test_dup(void)
++{
++  printf("Test 2: dup\n");
++  int me = getpid();
++
++  snap(&before);
++  int fd = open("README", O_RDONLY);
++  snap(&after);
++  struct fileinfo *nf = new_file(0);
++  check(nf != 0, "open: thay file moi");
++  if (!nf) {
++    close(fd);
++    return;
++  }
++  uint64 id = nf->id;
++
++  before = after;
++  int fd2 = dup(fd);
++  snap(&after);
++  struct fileinfo *f = find_file(&after, id);
++  check(after.o_files == before.o_files, "dup: khong them struct file");
++  check(f && f->ref == 2, "ref = 2 (hai fd)");
++  check(f && f->n_procs == 1, "n_procs = 1 (van la mot process)");
++  check(n_files_of(&after, me) == n_files_of(&before, me) + 1,
++        "n_files cua process +1");
++
++  close(fd);
++  snap(&after);
++  f = find_file(&after, id);
++  check(f && f->ref == 1, "close 1 fd: ref = 1");
++  close(fd2);
++  snap(&after);
++  check(find_file(&after, id) == 0, "close fd cuoi: file bien mat");
++}
++
++static void
++test_pipe(void)
++{
++  printf("Test 3: pipe\n");
++  int p[2];
++
++  snap(&before);
++  pipe(p);
++  snap(&after);
++  check(after.o_files == before.o_files + 2, "pipe: tao 2 file");
++  struct fileinfo *a = new_file(0), *b = new_file(1);
++  check(a && b && a->type == FD_PIPE && b->type == FD_PIPE, "type = PIPE");
++  check(a && b && a->readable != b->readable, "mot dau doc, mot dau ghi");
++
++  close(p[0]);
++  close(p[1]);
++  snap(&after);
++  check(after.o_files == before.o_files, "dong pipe: o_files ve nhu cu");
++}
++
++static void
++test_fork(void)
++{
++  printf("Test 4: fork\n");
++  int me = getpid();
++
++  snap(&before);
++  int fd = open("README", O_RDONLY);
++  snap(&after);
++  struct fileinfo *nf = new_file(0);
++  check(nf != 0, "open: thay file moi");
++  if (!nf) {
++    close(fd);
++    return;
++  }
++  uint64 id = nf->id;
++
++  before = after;
++  int pid = fork();
++  if (pid == 0) {
++    pause(30); // song de cha chup
++    exit(0);
++  }
++  snap(&after);
++  struct fileinfo *f = find_file(&after, id);
++  struct processinfo *c = find_proc(&after, pid);
++  check(after.n_procs == before.n_procs + 1, "fork: so process +1");
++  check(after.o_files == before.o_files, "fork: khong them struct file");
++  check(c && c->p_pid == me, "parent cua con = process nay");
++  check(f && f->ref == 2, "ref = 2 (cha + con)");
++  check(f && f->n_procs == 2 && has_pid(f, me) && has_pid(f, pid),
++        "pids gom ca cha va con");
++
++  wait(0);
++  snap(&after);
++  check(find_proc(&after, pid) == 0, "sau wait: con bien mat");
++  f = find_file(&after, id);
++  check(f && f->ref == 1, "ref ve 1");
++  close(fd);
++}
++
++static void
++test_zombie(void)
++{
++  printf("Test 5: zombie\n");
++
++  int pid = fork();
++  if (pid == 0)
++    exit(0);
++  // doi con thoat (toi da ~50 tick)
++  struct processinfo *c = 0;
++  for (int i = 0; i < 50; i++) {
++    snap(&after);
++    c = find_proc(&after, pid);
++    if (c && c->state == ZOMBIE)
++      break;
++    pause(1);
++  }
++  check(c && c->state == ZOMBIE, "state = ZOMBIE");
++  check(c && c->n_files == 0, "zombie da dong het file");
++
++  wait(0);
++  snap(&after);
++  check(find_proc(&after, pid) == 0, "sau wait: process bi don");
++}
++
++static void
++test_sched(void)
++{
++  printf("Test 6: so lan scheduling\n");
++  int me = getpid();
++
++  snap(&before);
++  for (int i = 0; i < 5; i++)
++    pause(1); // ngu roi tinh day
++  snap(&after);
++  int s0 = sched_of(&before, me);
++  int s1 = sched_of(&after, me);
++  printf("  sched_events: %d -> %d\n", s0, s1);
++  check(s0 >= 0 && s1 >= s0 + 5, "sched_events tang >= 5 sau 5 lan pause");
++}
++
++static void
++test_many_files(void)
++{
++  printf("Test 7: mo nhieu file\n");
++  int fds[10];
++
++  snap(&before);
++  for (int i = 0; i < 10; i++)
++    fds[i] = open("README", O_RDONLY);
++  snap(&after);
++  check(after.o_files == before.o_files + 10, "mo 10 file: o_files +10");
++
++  for (int i = 0; i < 10; i++)
++    close(fds[i]);
++  snap(&after);
++  check(after.o_files == before.o_files, "dong het: o_files ve nhu cu");
++}
++
++static void
++test_bad_address(void)
++{
++  printf("Test 8: dia chi sai\n");
++  check(sysinfo((struct sysinfo *)0x3fffffffffUL) < 0, "sat MAXVA: -1");
++  check(sysinfo((struct sysinfo *)0) < 0, "dia chi 0 (khong ghi duoc): -1");
++  check(sysinfo((struct sysinfo *)((uint64)sbrk(0) + 8192)) < 0,
++        "dia chi vuot qua sz: -1");
++}
++
++// ref == so fd tro toi file
++static void
++test_consistency(void)
++{
++  printf("Test 9: nhat quan ref\n");
++  int ok = 1;
++
++  snap(&after);
++  for (int i = 0; i < after.o_files; i++) {
++    int fds = 0;
++    for (int p = 0; p < after.n_procs; p++)
++      for (int k = 0; k < after.processes[p].n_files; k++)
++        if (after.processes[p].ofiles[k] == i)
++          fds++;
++    if (fds != after.files[i].ref)
++      ok = 0;
++  }
++  check(ok, "ref == so fd tro toi file, voi moi file");
++}
++
++int
++main(void)
++{
++  snap(&after);
++  show(&after);
++  printf("\n");
++
++  test_open_close();
++  test_dup();
++  test_pipe();
++  test_fork();
++  test_zombie();
++  test_sched();
++  test_many_files();
++  test_bad_address();
++  test_consistency();
++
++  printf("\n%d/%d PASS\n", total - failed, total);
++  exit(failed ? 1 : 0);
++}
+diff --git a/user/user.h b/user/user.h
+index 45dd519..c145795 100644
+--- a/user/user.h
++++ b/user/user.h
+@@ -1,6 +1,7 @@
+ #define SBRK_ERROR ((char *)-1)
+ #include "kernel/types.h"
+ struct stat;
++struct sysinfo;
+ 
+ // system calls
+ int fork(void);
+@@ -26,6 +27,7 @@ int pause(int);
+ int uptime(void);
+ int sync(void);
+ int trace(int);
++int sysinfo(struct sysinfo *);
+ 
+ // ulib.c
+ int stat(const char *, struct stat *);
+diff --git a/user/usys.pl b/user/usys.pl
+index 6b8e19d..f27ba77 100755
+--- a/user/usys.pl
++++ b/user/usys.pl
+@@ -43,4 +43,5 @@ entry("sbrk");
+ entry("pause");
+ entry("uptime");
+ entry("sync");
+-entry("trace");
+\ No newline at end of file
++entry("trace");
++entry("sysinfo");
+\ No newline at end of file

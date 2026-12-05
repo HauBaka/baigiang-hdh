@@ -1,0 +1,56 @@
+Open files: 1
+  file 0: type=3 mode=rw ref=9 pids=1 2 5 
+Processes: 3
+  pid 1: state=2 ppid=0 sched=24 files=0 0 0 
+  pid 2: state=2 ppid=1 sched=17 files=0 0 0 
+  pid 5: state=4 ppid=2 sched=12 files=0 0 0 
+
+Test 1: open / close
+  [PASS] open: so file mo +1
+  [PASS] type = INODE
+  [PASS] mode = read-only
+  [PASS] ref = 1
+  [PASS] chi process nay giu file
+  [PASS] n_files cua process +1
+  [PASS] open lan 2: tao struct file khac
+  [PASS] close het: o_files ve nhu cu
+Test 2: dup
+  [PASS] open: thay file moi
+  [PASS] dup: khong them struct file
+  [PASS] ref = 2 (hai fd)
+  [PASS] n_procs = 1 (van la mot process)
+  [PASS] n_files cua process +1
+  [PASS] close 1 fd: ref = 1
+  [PASS] close fd cuoi: file bien mat
+Test 3: pipe
+  [PASS] pipe: tao 2 file
+  [PASS] type = PIPE
+  [PASS] mot dau doc, mot dau ghi
+  [PASS] dong pipe: o_files ve nhu cu
+Test 4: fork
+  [PASS] open: thay file moi
+  [PASS] fork: so process +1
+  [PASS] fork: khong them struct file
+  [PASS] parent cua con = process nay
+  [PASS] ref = 2 (cha + con)
+  [PASS] pids gom ca cha va con
+  [PASS] sau wait: con bien mat
+  [PASS] ref ve 1
+Test 5: zombie
+  [PASS] state = ZOMBIE
+  [PASS] zombie da dong het file
+  [PASS] sau wait: process bi don
+Test 6: so lan scheduling
+  sched_events: 17 -> 22
+  [PASS] sched_events tang >= 5 sau 5 lan pause
+Test 7: mo nhieu file
+  [PASS] mo 10 file: o_files +10
+  [PASS] dong het: o_files ve nhu cu
+Test 8: dia chi sai
+  [PASS] sat MAXVA: -1
+  [PASS] dia chi 0 (khong ghi duoc): -1
+  [PASS] dia chi vuot qua sz: -1
+Test 9: nhat quan ref
+  [PASS] ref == so fd tro toi file, voi moi file
+
+37/37 PASS

@@ -1,0 +1,4 @@
+syscall read -> 1023
+syscall read -> 965
+syscall read -> 453
+syscall read -> 0

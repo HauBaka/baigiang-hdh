@@ -1,0 +1,30 @@
+Test 1: chi bao cac page da truy cap
+  mask = 80000005
+  [PASS] mask = bit 0, 2, 31
+  [PASS] va khong chan page: lam tron xuong, bit 5
+Test 2: bit A duoc xoa sau moi lan goi
+  [PASS] lan 1: bit 3
+  [PASS] lan 2 (khong truy cap gi): 0
+  [PASS] truy cap lai cung page: bit 3 bat lai
+Test 3: chi doc cung tinh la truy cap
+  [PASS] doc page 1: bit 1
+Test 4: du 64 page
+  [PASS] truy cap 64 page: mask = 0xffffffffffffffff
+Test 5: page chua duoc map
+  [PASS] page lazy chua dung: 0
+  [PASS] sau khi ghi page 2: bit 2
+  [PASS] vung chua map phia tren sz: 0
+Test 6: chi ghi du so byte can thiet
+  [PASS] 8 page: tra ve 0
+  [PASS] out[0] = 0x80 (bit 7)
+  [PASS] out[1] khong bi ghi de
+Test 7: tham so sai
+  [PASS] len = 0: -1
+  [PASS] len < 0: -1
+  [PASS] len > 64: -1
+  [PASS] va = MAXVA: -1
+  [PASS] vung vuot MAXVA: -1
+  [PASS] buffer vuot sz: -1
+  [PASS] buffer o trang code (read-only): -1
+
+20/20 PASS

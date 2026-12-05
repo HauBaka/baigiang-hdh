@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "./theme/tokens.css";
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+  --color-rule: var(--rule);
+  --color-rule-solid: var(--rule-solid);
+  --color-accent: var(--accent);
+  --color-accent-tint: var(--accent-tint);
+  --color-link: var(--link);
+  --color-sage: var(--sage);
+  --color-dusty: var(--dusty);
+  --color-yellow: var(--yellow);
+  --color-red: var(--red);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+}
