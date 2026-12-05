@@ -2729,7 +2729,25 @@ function Lab2PgaccessVerifySlide({ step }: { step: number }) {
 /* ------------------------------------------------------------------ */
 /* Slide 16 [VẤN ĐÁP]: Lab 2 Defense QA                               */
 /* ------------------------------------------------------------------ */
-const LAB2_QA: SlideQA[] = [
+const LAB2_BASIC: SlideQA[] = [
+  {
+    tier: 'basic',
+    q: 'Tách địa chỉ ảo 0x3fffffe000 (TRAPFRAME) thành chỉ số L2, L1, L0 và offset.',
+    a: 'Sv39 dùng 9 + 9 + 9 + 12 bit. Dịch phải 30 bit rồi & 0x1ff cho L2 = 255, dịch 21 bit cho L1 = 511, dịch 12 bit cho L0 = 510, offset = 0. Khớp với dòng "..255", ".. ..511", ".. .. ..510" trong đầu ra printpgtbl.',
+  },
+  {
+    tier: 'basic',
+    q: 'Từ pte = 0x21fc2801 tính ra địa chỉ vật lý và cờ.',
+    a: 'PA = (pte >> 10) << 12 = 0x87f0a000. Byte thấp 0x01 chỉ có PTE_V nên R, W, X đều bằng 0: đây là PTE nhánh trỏ tới bảng trang tầng dưới, không phải trang dữ liệu.',
+  },
+  {
+    tier: 'basic',
+    q: 'Vì sao mỗi tầng bảng trang dùng đúng 9 bit chỉ số, và vì sao đầu ra thiếu nhánh 509 so với đề?',
+    a: 'Một trang 4096 B chứa 4096 / 8 = 512 = 2^9 PTE 64-bit, nên 9 bit vừa đủ chọn một mục. Đề mẫu có thêm trang USYSCALL (chỉ số 509) ở bản xv6 khác; kernel xv6-riscv của nhóm không có USYSCALL, nên dưới ..255 .. ..511 chỉ còn 510 (TRAPFRAME) và 511 (TRAMPOLINE).',
+  },
+]
+
+const LAB2_ORAL: SlideQA[] = [
   {
     q: 'Khi nào phần cứng RISC-V tự bật cờ PTE_A (bit 6)?',
     a: 'Khi CPU đọc hoặc ghi một trang ảo mà bị TLB miss, bộ duyệt bảng trang phần cứng đọc PTE trong RAM và tự bật bit PTE_A = 1 trước khi nạp vào TLB. Nếu trang vẫn còn trong TLB thì CPU không quay lại RAM, nên sau khi xóa cờ bắt buộc phải gọi sfence_vma().',
@@ -2752,7 +2770,12 @@ const LAB2_QA: SlideQA[] = [
   },
 ]
 
+const LAB2_QA: SlideQA[] = [...LAB2_BASIC, ...LAB2_ORAL]
+
 const L2_QA_STEPS = [
+  'Gốc 1: Tách địa chỉ Sv39',
+  'Gốc 2: Giải mã PTE',
+  'Gốc 3: 9 bit và nhánh 509',
   'Bật cờ PTE_A',
   'Giới hạn 64 trang',
   'Kiểm tra PTE_U',
@@ -2807,7 +2830,7 @@ export const LAB2_SLIDES: SlideDef[] = [
       'Trong không gian ảo người dùng, các trang thấp chứa mã lệnh Text (R X U), dữ liệu Data (R W U), trang canh stack bị xóa bit U, stack và vùng heap mở rộng lên trên.',
       'Hai trang cao nhất sát MAXVA là TRAPFRAME và TRAMPOLINE đều không bật bit U để chỉ Supervisor mode được phép dùng khi chuyển ngữ cảnh.',
     ],
-    qa: [LAB2_QA[3]],
+    qa: [LAB2_ORAL[3]],
     Component: Lab2Xv6LayoutSlide,
   },
   {
@@ -2865,7 +2888,7 @@ export const LAB2_SLIDES: SlideDef[] = [
       'Nếu PTE hợp lệ và cả ba bit R, W, X đều bằng 0 thì đó là PTE nhánh trung gian trỏ tới bảng con ở địa chỉ PTE2PA(pte), cần gọi đệ quy xuống tầng dưới.',
       'Ngược lại, nếu có ít nhất một bit R, W hoặc X khác 0 thì đó là PTE lá trỏ tới khung RAM thật; freewalk() báo panic, còn vmprint() chỉ cần in ra rồi dừng đệ quy.',
     ],
-    qa: [LAB2_QA[4]],
+    qa: [LAB2_ORAL[4]],
     Component: Lab2VmprintXv6Slide,
   },
   {
@@ -2913,6 +2936,7 @@ export const LAB2_SLIDES: SlideDef[] = [
       'Lá L0[3] (0x21fd0817 -> PA 0x87f42000) mang cờ 0x17 gồm V R W U: trang ngăn xếp 4 KB của tiến trình echo.',
       'Lá L0[510] (0x21fc7007 -> PA 0x87f1c000) mang cờ 0x07 (V R W, không U): trang TRAPFRAME ở sát đỉnh, chỉ nhân được phép truy cập.',
       'Lá L0[511] (0x20001c0b -> PA 0x80007000) mang cờ 0x0b (V R X, không U): trang TRAMPOLINE dùng chung giữa không gian user và kernel.',
+      'Đề mẫu có thêm lá 509 (trang USYSCALL của bản xv6 khác). Kernel xv6-riscv của nhóm không có USYSCALL nên cây chỉ còn 510 và 511; thiếu 509 là đúng, không phải lỗi.',
     ],
     Component: Lab2VmprintVerifySlide,
   },
@@ -2943,7 +2967,7 @@ export const LAB2_SLIDES: SlideDef[] = [
       'Bộ duyệt bảng trang phần cứng (Hardware Page Walker) tự duyệt 3 tầng L2 -> L1 -> L0 trong RAM và bật bit số 6 (PTE_A = 1 << 6) ngay trên PTE lá.',
       'Sau đó phần cứng nạp ánh xạ vào TLB để các lần truy cập kế tiếp chạy nhanh; muốn xóa bản đệm cũ trong TLB, nhân phải chạy lệnh sfence_vma().',
     ],
-    qa: [LAB2_QA[0]],
+    qa: [LAB2_ORAL[0]],
     Component: Lab2PgaccessXv6Slide,
   },
   {
@@ -2989,7 +3013,7 @@ export const LAB2_SLIDES: SlideDef[] = [
       'Cuối hàm, copyout() chỉ chép đúng (pages + 7) / 8 byte sang buffer user nên với 8 trang chỉ ghi 1 byte vào out[0], không ghi đè out[1], đồng thời chặn buffer read-only hay vượt sz.',
       'Chạy pgaccesstest trực tiếp trên QEMU xv6-riscv vượt qua toàn bộ 7 nhóm kiểm thử với kết quả 20/20 PASS.',
     ],
-    qa: [LAB2_QA[1], LAB2_QA[2]],
+    qa: [LAB2_ORAL[1], LAB2_ORAL[2]],
     Component: Lab2PgaccessVerifySlide,
   },
   {

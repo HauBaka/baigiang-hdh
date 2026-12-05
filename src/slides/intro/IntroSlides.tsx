@@ -747,7 +747,7 @@ function RoadmapSlide({ step }: { step: number }) {
           y={456}
           w={440}
           h={176}
-          tag="LAB 1 · 17 SLIDE"
+          tag="LAB 1 · 18 SLIDE"
           title="File, Tiến trình & sysinfo"
           sub="ofile · proc · swtch · khóa"
           kind={step === 2 ? 'focal' : 'default'}
@@ -819,7 +819,7 @@ export const INTRO_SLIDES: SlideDef[] = [
     notes: [
       'Mỗi phần đều đi theo đúng ba bước: đặt bài toán cụ thể, xem xv6 đã có sẵn cơ chế gì, rồi mới xem đoạn mã nhóm thêm vào.',
       'Lab 0 gồm 12 slide đi từ bài toán theo dõi syscall, toàn bộ luồng nối 7 tệp và trampoline, đến cách cài đặt tracemask và chương trình user/trace.c.',
-      'Lab 1 gồm 17 slide chia thành ba cụm: tập tin mở, tiến trình với bộ lập lịch, và thiết kế sysinfo tránh tràn stack lẫn deadlock.',
+      'Lab 1 gồm 18 slide chia thành ba cụm: tập tin mở, tiến trình với bộ lập lịch, và thiết kế sysinfo tránh tràn stack lẫn deadlock.',
       'Lab 2 gồm 18 slide đi qua nền tảng Sv39 trước rồi tách riêng ba bài tập: free_ram, vmprint và pgaccess.',
     ],
     Component: RoadmapSlide,

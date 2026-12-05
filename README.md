@@ -1,32 +1,31 @@
-# React + TypeScript + Vite
+# Bài giảng xv6-riscv: từ lời gọi hệ thống đến bộ nhớ ảo
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Deck React (Vite, motion, shiki) cho buổi vấn đáp Hệ điều hành: Lab 0 (trace), Lab 1 (sysinfo), Lab 2 (Sv39).
 
-Currently, two official plugins are available:
+## Chạy
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+npm install
+npm run dev        # tự chạy sync-xv6 trước
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Phím: Space/Chạy tiếp sang chặng kế, R chạy lại hiệu ứng, D vẽ, N ghi chú, K tra cứu nhanh.
+
+## Nguồn dữ liệu
+
+`scripts/sync-xv6.mjs` chép mã từ `../xv6-riscv` (nhánh `syscall` cho Lab 0, `lab1/sysinfo` cho Lab 1, cây làm việc cho Lab 2) và các patch trong `../labs` vào `src/content/raw`. Đầu ra thật của QEMU nằm trong `src/content/outputs`.
+
+## Kiểm tra (chỉ cần đọc PASS/FAIL)
+
+| Lệnh | Kiểm tra |
+|---|---|
+| `npx tsc -b --noEmit` | kiểu |
+| `npm run test` | unit test |
+| `npm run check:facts` | số liệu trong slide khớp đầu ra và patch, không emoji |
+| `npm run build && npx playwright test` | duyệt mọi slide và bước, ghi chú và nét vẽ còn sau khi đổi trang, không tràn bố cục |
+
+`density.spec.ts` còn in danh sách bước có nhiều chữ (> 700 ký tự) để xem lại.
+
+## Thêm slide
+
+Slide là `SlideDef` (`src/slides/types.ts`). Slide nền (thuật ngữ, ABI, bitmask, kỹ thuật C) và slide nối mạch nằm ở `src/slides/foundation/FoundationSlides.tsx`; thứ tự ghép ở `src/slides/registry.ts`.

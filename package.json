@@ -11,6 +11,7 @@
     "sync": "node scripts/sync-xv6.mjs",
     "predev": "node scripts/sync-xv6.mjs",
     "prebuild": "node scripts/sync-xv6.mjs",
+    "check:facts": "node scripts/check-facts.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
