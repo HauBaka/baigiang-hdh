@@ -1692,7 +1692,7 @@ function Lab0VerifySlide({ step }: { step: number }) {
 /* ------------------------------------------------------------------ */
 /* Slide 12 [VẤN ĐÁP]: Lab 0 2-tier QA (3 basic + 5 oral = 8 steps)   */
 /* ------------------------------------------------------------------ */
-const LAB0_QA: SlideQA[] = [
+export const LAB0_QA: SlideQA[] = [
   {
     tier: 'basic',
     q: 'Tính giá trị mặt nạ để theo dõi đồng thời read (5) và write (16)?',
@@ -1735,7 +1735,7 @@ const LAB0_QA: SlideQA[] = [
   },
 ]
 
-const LAB0_QA_LABELS = [
+export const LAB0_QA_LABELS = [
   'Gốc 1: Tính mask',
   'Gốc 2: &argv[2]',
   'Gốc 3: fork vs kfork',
