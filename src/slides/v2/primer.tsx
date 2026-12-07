@@ -15,6 +15,7 @@ import {
   slide,
   Struct,
   Terms,
+  Zone,
   type SeqActor,
   type SeqMsg,
   type TermDef,
@@ -369,6 +370,208 @@ const LIFE_OUT_SLIDE = slide({
 })
 
 /* ------------------------------------------------------------------ */
+/* 7b. Vì sao đường vào nhân phải dài: ecall, trampoline, trapframe    */
+/* ------------------------------------------------------------------ */
+const ECALL_MIN = slide({
+  id: 'primer-ecall-min',
+  zoom: 1.2,
+  section: 'intro',
+  phase: 'xv6',
+  title: 'ecall: CPU chỉ làm tối thiểu',
+  labels: ['1. Ngay trước ecall', '2. CPU tự làm', '3. CPU không làm', '4. Vì sao chia như vậy'],
+  say: [
+    'Giả sử chương trình gọi read(fd, buf, 10). Stub đã xếp sẵn a7 = 5, a0, a1, a2 là đối số.',
+    'ecall chỉ làm vài việc nhỏ: lên S-mode, ghi sepc và scause, rồi nhảy tới stvec.',
+    'Nhưng CPU không đổi bảng trang, không đổi stack, không lưu thanh ghi nào. Lúc này CPU là S-mode mà vẫn dùng bảng trang của user.',
+    'Phần cứng giữ lệnh đơn giản. Cách lưu trạng thái và tổ chức xử lý để phần mềm nhân tự quyết.',
+  ],
+  notes: [
+    'Khi ecall từ U-mode, phần cứng: scause = 8; sepc = địa chỉ của chính lệnh ecall; sstatus.SPP = 0 (mức trước là U), SPIE = SIE rồi SIE = 0 (tắt ngắt); chuyển lên S-mode; pc = stvec.',
+    'Ngay sau ecall: satp vẫn là bảng trang user, sp vẫn là stack user, 31 thanh ghi vẫn mang dữ liệu của user. Nếu nhân ghi đè bất kỳ thanh ghi nào trước khi lưu, chương trình user mất trạng thái.',
+    'Chính vì vậy uservec phải làm tiếp: lưu thanh ghi vào trapframe, đổi sp và satp, rồi mới nhảy vào mã C.',
+    'stvec do nhân đặt: trong user trỏ uservec (trampoline.S); khi đã ở nhân, usertrap() đặt lại thành kernelvec.',
+  ],
+  body: (s) =>
+    s === 0 ? (
+      <Struct kind="reg" name="Ngay trước ecall" w={560}>
+        <Fields
+          keyW={170}
+          rows={[
+            { k: 'privilege', v: 'U-mode' },
+            { k: 'satp', v: 'bảng trang user' },
+            { k: 'sp', v: 'stack user' },
+            { k: 'a7', v: '5 (SYS_read)', hot: true },
+            { k: 'a0, a1, a2', v: 'fd, buf, 10', hot: true },
+          ]}
+        />
+      </Struct>
+    ) : (
+      <Col gap={14}>
+        <Row gap={26} className="items-stretch">
+          <Zone title="CPU TỰ LÀM" tone={T.sage} className="w-[470px]">
+            <Fields
+              keyW={150}
+              size={17}
+              rows={[
+                { k: 'privilege', v: 'U lên S', hot: s === 1 },
+                { k: 'sepc', v: 'địa chỉ lệnh ecall', hot: s === 1 },
+                { k: 'scause', v: '8 (ecall từ U)', hot: s === 1 },
+                { k: 'sstatus', v: 'SPP = U, tắt ngắt', hot: s === 1 },
+                { k: 'pc', v: 'stvec = uservec', hot: s === 1 },
+              ]}
+            />
+          </Zone>
+          <Zone title="CPU KHÔNG LÀM" tone={T.accent} className="w-[470px]">
+            <Fields
+              keyW={150}
+              size={17}
+              rows={[
+                { k: 'satp', v: 'vẫn bảng trang user', hot: s >= 2 },
+                { k: 'sp', v: 'vẫn stack user', hot: s >= 2 },
+                { k: 'a0..a7, ra...', v: 'chưa lưu gì', hot: s >= 2 },
+              ]}
+            />
+          </Zone>
+        </Row>
+        <Reveal when={s === 3}>
+          <p className="text-[19px]" style={{ color: T.muted }}>
+            Phần cứng giữ lệnh đơn giản; nhân tự quyết cách lưu trạng thái và đổi môi trường.
+          </p>
+        </Reveal>
+      </Col>
+    ),
+})
+
+const TRAMP_WHY = slide({
+  id: 'primer-trampoline-why',
+  zoom: 1.2,
+  section: 'intro',
+  phase: 'xv6',
+  title: 'Vì sao cần trampoline',
+  labels: ['1. Bài toán', '2. Cùng một địa chỉ ảo', '3. Đổi satp vẫn chạy tiếp', '4. User không chạm được'],
+  say: [
+    'Sau ecall CPU là S-mode nhưng satp vẫn là bảng user, nên nhân chưa thấy được bộ nhớ của mình.',
+    'Giải pháp: một trang mã được ánh xạ ở cùng địa chỉ ảo TRAMPOLINE trong cả bảng user lẫn bảng nhân.',
+    'Lệnh csrw satp đổi bảng trang ngay giữa chừng. Lệnh kế tiếp vẫn nằm đúng địa chỉ cũ, nên CPU lấy lệnh được.',
+    'Trong bảng user, trang này không có cờ U, nên chương trình user không đọc hay chạy được nó.',
+  ],
+  notes: [
+    'Nếu mã đổi satp nằm ở địa chỉ X mà bảng nhân không có X, thì ngay sau csrw satp CPU không lấy nổi lệnh kế tiếp. Vì vậy hai bảng phải cùng ánh xạ X tới cùng một trang vật lý.',
+    'mappages(TRAMPOLINE, PTE_R | PTE_X) cho bảng user: không có PTE_U. Còn TRAPFRAME ánh xạ PTE_R | PTE_W, cũng không có PTE_U.',
+    'Trapframe là trang riêng của mỗi process (kalloc cấp) nhưng luôn nằm ở cùng địa chỉ ảo TRAPFRAME, nên uservec dùng li a0, TRAPFRAME mà không cần biết process nào.',
+    'trampoline.S: sfence.vma, csrw satp, sfence.vma. Cái đầu chờ các truy cập bộ nhớ trước đó xong, cái sau bỏ các mục cũ trong TLB.',
+  ],
+  body: (s) => (
+    <Col gap={10}>
+      <Row gap={22} className="items-center">
+        <Struct kind="pt" name="Bảng trang user" w={330} hot={s === 0 || s === 3}>
+          <Fields
+            keyW={120}
+            size={16}
+            rows={[
+              { k: 'TRAPFRAME', v: 'R W, không U', hot: s === 3 },
+              { k: 'TRAMPOLINE', v: 'R X, không U', hot: s >= 1 },
+              { k: 'text, data...', v: 'có U', dim: s >= 1 },
+            ]}
+          />
+        </Struct>
+        <Arrow dir="right" why={s >= 1 ? 'cùng VA TRAMPOLINE' : 'chưa có gì chung'} tone={T.accent} active={s >= 1} show={s >= 1} len={80} />
+        <Struct kind="kfn" name="Trang trampoline (PA)" w={300} hot={s === 1 || s === 2}>
+          <p className="mono text-[16px]">uservec / userret</p>
+          <p className="mt-1 text-[15px]" style={{ color: T.muted }}>
+            một trang vật lý duy nhất
+          </p>
+        </Struct>
+        <Arrow dir="left" why={s >= 1 ? 'cùng VA TRAMPOLINE' : 'chưa có gì chung'} tone={T.accent} active={s >= 1} show={s >= 1} len={80} />
+        <Struct kind="pt" name="Bảng trang nhân" w={300} hot={s === 2}>
+          <Fields
+            keyW={120}
+            size={16}
+            rows={[
+              { k: 'TRAMPOLINE', v: 'R X', hot: s >= 1 },
+              { k: 'KERNBASE...', v: 'nhân + RAM' },
+            ]}
+          />
+        </Struct>
+      </Row>
+      <Reveal when={s === 2}>
+        <CodeBox
+          title="trampoline.S: uservec"
+          w={520}
+          lines={[{ t: 'csrw satp, t1', note: 'đổi sang bảng nhân' }, { t: 'sfence.vma zero, zero', note: 'bỏ mục TLB cũ' }, { t: 'jalr t0', note: 'lệnh kế tiếp vẫn lấy được' }]}
+          hot={[0]}
+        />
+      </Reveal>
+    </Col>
+  ),
+})
+
+const TRAP_WHY = slide({
+  id: 'primer-trap-why',
+  zoom: 1.2,
+  section: 'intro',
+  phase: 'xv6',
+  title: 'Vì sao syscall phải đi đường dài',
+  labels: ['1. Nhân chuẩn bị sẵn', '2. Vì sao stack riêng', '3. Vì sao sepc + 4', '4. Năm điều phải giữ'],
+  say: [
+    'Lần trước khi quay về user, nhân đã ghi sẵn bốn giá trị vào trapframe để uservec đọc ra dùng.',
+    'sp đang trỏ stack user, do user kiểm soát. Nhân không được chạy trên stack đó, nên đổi sang kernel stack của process.',
+    'ecall để sepc ở chính lệnh ecall. Cộng 4 để sret quay về lệnh kế tiếp, không gọi syscall lặp lại.',
+    'Mọi bước của trampoline và trapframe đều phục vụ năm điều này.',
+  ],
+  notes: [
+    'prepare_return() điền kernel_satp, kernel_sp, kernel_trap, kernel_hartid vào trapframe; uservec đọc lại chúng bằng ld ở các offset 0, 8, 16, 32.',
+    'kernel_hartid nằm trong thanh ghi tp: uservec nạp lại tp để cpuid() trong nhân đúng, vì user có thể đã dùng tp.',
+    'usertrap() cộng epc thêm 4 (độ dài một lệnh RISC-V thường) chỉ trong nhánh scause == 8. Với lỗi trang, epc giữ nguyên để chạy lại lệnh bị lỗi.',
+    'Thanh ghi a0 được tạm cất vào sscratch trước, để uservec mượn a0 làm con trỏ tới TRAPFRAME rồi mới lưu a0 thật vào trapframe.',
+  ],
+  body: (s) =>
+    s === 3 ? (
+      <Terms
+        items={[
+          { abbr: '1', full: 'Không mất trạng thái user', vi: 'lưu thanh ghi vào trapframe' },
+          { abbr: '2', full: 'Có bảng trang của nhân', vi: 'đổi satp, nhờ trampoline cùng VA' },
+          { abbr: '3', full: 'Có stack an toàn', vi: 'đổi sp sang kernel stack' },
+          { abbr: '4', full: 'User không chạm vào nhân', vi: 'trampoline không có cờ U' },
+          { abbr: '5', full: 'Quay về đúng chỗ', vi: 'epc + 4, userret nạp lại, sret' },
+        ]}
+      />
+    ) : s === 0 ? (
+      <Terms
+        items={[
+          { abbr: 'kernel_satp', full: 'bảng trang của nhân', vi: 'uservec nạp vào satp', src: 'offset 0' },
+          { abbr: 'kernel_sp', full: 'đỉnh kernel stack', vi: 'uservec nạp vào sp', src: 'offset 8' },
+          { abbr: 'kernel_trap', full: 'địa chỉ usertrap()', vi: 'uservec nhảy tới đây', src: 'offset 16' },
+          { abbr: 'kernel_hartid', full: 'số hiệu CPU', vi: 'nạp lại vào tp cho cpuid()', src: 'offset 32' },
+        ]}
+      />
+    ) : s === 1 ? (
+      <Row gap={26}>
+        <Struct kind="mem" name="stack user" w={330} hot={false}>
+          <p className="text-[17px]">do user kiểm soát: có thể trỏ sai chỗ hoặc chứa dữ liệu độc</p>
+        </Struct>
+        <Arrow dir="right" why="uservec: ld sp, 8(a0)" tone={T.accent} active len={120} />
+        <Struct kind="mem" name="kernel stack" w={330} hot>
+          <p className="text-[17px]">do nhân cấp riêng cho process: hàm C của nhân chạy ở đây</p>
+        </Struct>
+      </Row>
+    ) : (
+      <CodeBox
+        title="kernel/trap.c: usertrap()"
+        w={640}
+        lines={[
+          { t: 'if (r_scause() == 8) {', note: 'là syscall' },
+          { t: '  p->trapframe->epc += 4;', note: 'lệnh sau ecall' },
+          { t: '  intr_on();' },
+          { t: '  syscall();' },
+          { t: '}' },
+        ]}
+        hot={[1]}
+      />
+    ),
+})
+
+/* ------------------------------------------------------------------ */
 /* 9. Bit và hex                                                       */
 /* ------------------------------------------------------------------ */
 const bits = (n: number, w = 8) => n.toString(2).padStart(w, '0').split('')
@@ -597,4 +800,4 @@ const MEMMAP = slide({
   ),
 })
 
-export const PRIMER_V2 = [PRIV, ROADMAP, GLOSSARY_SLIDE, ABI, LIFE_IN_SLIDE, LIFE_OUT_SLIDE, BITS, CPTR, MEMMAP]
+export const PRIMER_V2 = [PRIV, ROADMAP, GLOSSARY_SLIDE, ABI, LIFE_IN_SLIDE, LIFE_OUT_SLIDE, ECALL_MIN, TRAMP_WHY, TRAP_WHY, BITS, CPTR, MEMMAP]

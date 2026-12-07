@@ -25,6 +25,7 @@ import { ProgressBar } from './ProgressBar'
 import { ReferenceDrawer } from './ReferenceDrawer'
 import { SlideTransition } from './SlideTransition'
 import { Stage } from './Stage'
+import { TipLayer } from './TipLayer'
 import { Timer } from './Timer'
 import { TocSidebar } from './TocSidebar'
 import { useHashAndChannelSync } from './useHashSync'
@@ -114,6 +115,8 @@ export function Deck({ slides }: DeckProps) {
           <SlideComp step={step} />
         </SlideTransition>
       </Stage>
+
+      <TipLayer stageRef={stageRef} />
 
       {/* Compact top-left controls */}
       <div className="fixed top-3 left-3 z-30 flex items-center gap-1.5 opacity-60 transition-opacity hover:opacity-100">
