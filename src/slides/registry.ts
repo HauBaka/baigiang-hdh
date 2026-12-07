@@ -1,4 +1,4 @@
-import { LAB1_CONTEXT_BRIDGE, OUTRO_LIFELINE } from './foundation/FoundationSlides'
+import { ARCH, BRIDGE, LIFELINE } from './v2/outro'
 import { INTRO_SLIDES } from './intro/IntroSlides'
 import { LAB0_V2 } from './v2/lab0'
 import { LAB1_V2 } from './v2/lab1'
@@ -14,11 +14,12 @@ function insertBefore(list: SlideDef[], id: string, items: SlideDef[]): SlideDef
 }
 
 export const SLIDES: SlideDef[] = [
-  ...INTRO_SLIDES.slice(0, 2),
+  ...INTRO_SLIDES.slice(0, 1),
+  ARCH,
   ...PRIMER_V2,
   ...LAB0_V2,
-  ...insertBefore(LAB1_V2, 'lab1-qa', [LAB1_CONTEXT_BRIDGE]),
+  ...insertBefore(LAB1_V2, 'lab1-qa', [BRIDGE]),
   ...LAB2_V2,
-  ...insertBefore(OUTRO_SLIDES, 'outro-heatmap', [OUTRO_LIFELINE]),
+  ...insertBefore(OUTRO_SLIDES, 'outro-heatmap', [LIFELINE]),
   ...APPENDIX_SLIDES,
 ]
