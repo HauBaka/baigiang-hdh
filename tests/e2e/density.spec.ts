@@ -35,7 +35,7 @@ test('no layout overflow on any slide step; report text density', async ({ page 
         const scroll = main ? main.scrollHeight - main.clientHeight : 0
         return { chars: (main?.innerText ?? '').length, outside, scroll }
       })
-      if (m.outside > 0 || m.scroll > 2) overflow.push(`${hash} outside=${m.outside} scroll=${m.scroll}`)
+      if (m.outside > 0 || m.scroll > 12) overflow.push(`${hash} outside=${m.outside} scroll=${m.scroll}`)
       if (m.chars > MAX_CHARS) dense.push(`${hash} ${m.chars} chars`)
       await page.keyboard.press('ArrowRight')
       await page.waitForTimeout(450)

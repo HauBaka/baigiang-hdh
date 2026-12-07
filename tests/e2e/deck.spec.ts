@@ -83,27 +83,27 @@ test('walks all slides & steps: zero errors, zero highlight warnings, and code a
 test('StepPlayer lets presenter pick any checkpoint, advance one step and stop, or replay', async ({
   page,
 }) => {
-  await page.goto('/#/4/0')
+  await page.goto('/#/3/0')
   await page.waitForSelector('[data-step-player="true"]')
 
   // Click checkpoint button #3 directly (index 2)
   await page.locator('[data-step-btn="2"]').click()
   await page.waitForTimeout(200)
-  expect(await page.evaluate(() => window.location.hash)).toBe('#/4/2')
+  expect(await page.evaluate(() => window.location.hash)).toBe('#/3/2')
 
   // Click "Chạy tiếp" -> advances exactly one checkpoint and pauses there
   await page.locator('[data-step-next="true"]').click()
   await page.waitForTimeout(350)
-  expect(await page.evaluate(() => window.location.hash)).toBe('#/4/3')
+  expect(await page.evaluate(() => window.location.hash)).toBe('#/3/3')
 
   // Wait briefly to ensure it stays paused at checkpoint 3 (does not auto-advance)
   await page.waitForTimeout(450)
-  expect(await page.evaluate(() => window.location.hash)).toBe('#/4/3')
+  expect(await page.evaluate(() => window.location.hash)).toBe('#/3/3')
 
   // Click "Chạy lại" -> stays on step 3 cleanly
   await page.locator('[data-step-replay="true"]').click()
   await page.waitForTimeout(200)
-  expect(await page.evaluate(() => window.location.hash)).toBe('#/4/3')
+  expect(await page.evaluate(() => window.location.hash)).toBe('#/3/3')
 })
 
 test('persists advanced drawing tools (shapes, callout, select/move, whiteboard) across nav & reload', async ({

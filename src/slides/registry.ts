@@ -1,9 +1,9 @@
 import { LAB1_CONTEXT_BRIDGE, OUTRO_LIFELINE } from './foundation/FoundationSlides'
 import { INTRO_SLIDES } from './intro/IntroSlides'
 import { LAB0_V2 } from './v2/lab0'
+import { LAB1_V2 } from './v2/lab1'
+import { LAB2_V2 } from './v2/lab2'
 import { PRIMER_V2 } from './v2/primer'
-import { LAB1_SLIDES } from './lab1/Lab1Slides'
-import { LAB2_SLIDES } from './lab2/Lab2Slides'
 import { APPENDIX_SLIDES, OUTRO_SLIDES } from './outro/OutroAppendixSlides'
 import type { SlideDef } from './types'
 
@@ -17,8 +17,8 @@ export const SLIDES: SlideDef[] = [
   ...INTRO_SLIDES.slice(0, 2),
   ...PRIMER_V2,
   ...LAB0_V2,
-  ...insertBefore(LAB1_SLIDES, 'lab1-qa', [LAB1_CONTEXT_BRIDGE]),
-  ...LAB2_SLIDES,
+  ...insertBefore(LAB1_V2, 'lab1-qa', [LAB1_CONTEXT_BRIDGE]),
+  ...LAB2_V2,
   ...insertBefore(OUTRO_SLIDES, 'outro-heatmap', [OUTRO_LIFELINE]),
   ...APPENDIX_SLIDES,
 ]
