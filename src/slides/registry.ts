@@ -3,6 +3,7 @@ import { INTRO_SLIDES } from './intro/IntroSlides'
 import { LAB0_V2 } from './v2/lab0'
 import { LAB1_V2 } from './v2/lab1'
 import { LAB2_V2 } from './v2/lab2'
+import { LOCKS_V2 } from './v2/locks'
 import { PRIMER_V2 } from './v2/primer'
 import { APPENDIX_SLIDES, OUTRO_SLIDES } from './outro/OutroAppendixSlides'
 import type { SlideDef } from './types'
@@ -18,6 +19,7 @@ export const SLIDES: SlideDef[] = [
   ARCH,
   ...PRIMER_V2,
   ...LAB0_V2,
+  ...LOCKS_V2,
   ...insertBefore(LAB1_V2, 'lab1-qa', [BRIDGE]),
   ...LAB2_V2,
   ...insertBefore(OUTRO_SLIDES, 'outro-heatmap', [LIFELINE]),

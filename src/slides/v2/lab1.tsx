@@ -2,6 +2,8 @@
 import { motion } from 'motion/react'
 import { T } from '@/diagram/tokens'
 import { LAB1_SLIDES } from '../lab1/Lab1Slides'
+import { INV_CMP, INV_FORK, INV_OFILE, INV_OPEN, INV_PROC, INV_SCHED, OVERVIEW } from './investigate'
+import { SOL_FILES, SOL_OVERVIEW, SOL_PLUMBING, SOL_PROCS, SOL_SYSCALL } from './lab1sol'
 import {
   alpha,
   Arrow,
@@ -1040,19 +1042,31 @@ const QA = LAB1_SLIDES.find((s) => s.id === 'lab1-qa')!
 
 export const LAB1_V2 = [
   TERMS,
+  OVERVIEW,
   FILE_PROB,
+  INV_OFILE,
   OPEN,
+  INV_OPEN,
+  INV_CMP,
   DUPFORK,
   PROC_PROB,
+  INV_PROC,
   STATES,
   FORK,
+  INV_FORK,
   SCHED,
+  INV_SCHED,
   SWTCH,
-  NSCHED,
   SYS_PROB,
-  LOCKS,
+  SOL_OVERVIEW,
+  SOL_PLUMBING,
+  NSCHED,
   BUFFER,
+  LOCKS,
   PHASES,
+  SOL_SYSCALL,
+  SOL_FILES,
+  SOL_PROCS,
   MATCH,
   TEST_OVERVIEW,
   VERIFY,

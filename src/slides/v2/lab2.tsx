@@ -2,6 +2,7 @@
 import { motion } from 'motion/react'
 import { T } from '@/diagram/tokens'
 import { LAB2_SLIDES } from '../lab2/Lab2Slides'
+import { L2_OVERVIEW, L2_PPN, L2_REGIONS, L2_WALKCODE } from './lab2b'
 import {
   alpha,
   Arrow,
@@ -51,6 +52,7 @@ const TERMS = slide({
                 { abbr: 'VA / PA', full: 'Virtual / Physical Address', vi: 'địa chỉ chương trình thấy / ô RAM thật', src: 'kernel/memlayout.h' },
                 { abbr: 'Sv39', full: 'Supervisor Virtual 39-bit', vi: '3 tầng x 9 bit chỉ số + 12 bit offset', src: 'kernel/riscv.h' },
                 { abbr: 'pagetable_t', full: 'Page table', vi: 'một trang 4 KB chứa 512 PTE', src: 'kernel/riscv.h' },
+                { abbr: 'VPN / PPN', full: 'Virtual / Physical Page Number', vi: 'số thứ tự trang ảo / khung RAM (PA = PPN x 4096)', src: 'kernel/riscv.h' },
                 { abbr: 'PTE', full: 'Page Table Entry', vi: '64 bit: cờ ở bit 0-7, PPN ở bit 10-53', src: 'kernel/riscv.h' },
                 { abbr: 'walk()', full: 'Walk page table', vi: 'đi từ gốc xuống PTE lá của một VA', src: 'kernel/vm.c' },
                 { abbr: 'PX(level, va)', full: 'Page index', vi: 'lấy 9 bit chỉ số của tầng level', src: 'kernel/riscv.h' },
@@ -400,16 +402,35 @@ const VMP_XV6 = slide({
   ],
   notes: ['freewalk() gặp lá thì panic("freewalk: leaf"); vmprint thì chỉ in. Mẫu này nằm ở kernel/vm.c.'],
   body: (s) => (
-    <Row gap={20} className="items-start">
-      <Struct kind="pt" name="V = 0" w={260} hot={s === 0}>
-        <p className="mono text-[16px]">bỏ qua</p>
-      </Struct>
-      <Struct kind="pt" name="V = 1, R=W=X=0" w={300} hot={s === 1}>
-        <p className="mono text-[16px]">nhánh: đệ quy xuống PTE2PA(pte)</p>
-      </Struct>
-      <Struct kind="pt" name="V = 1, có R/W/X" w={300} hot={s === 2}>
-        <p className="mono text-[16px]">lá: in rồi dừng</p>
-      </Struct>
+    <Row gap={28} className="items-start">
+      <CodeBox
+        title="kernel/vm.c · freewalk()"
+        zone="kernel"
+        w={560}
+        lines={[
+          { t: 'for (int i = 0; i < 512; i++) {' },
+          { t: '  pte_t pte = pagetable[i];' },
+          { t: '  if ((pte & PTE_V) &&' },
+          { t: '      (pte & (PTE_R | PTE_W | PTE_X)) == 0) {', note: 'nhánh' },
+          { t: '    freewalk((pagetable_t)PTE2PA(pte));', note: 'đệ quy' },
+          { t: '  } else if (pte & PTE_V) {' },
+          { t: '    panic("freewalk: leaf");', note: 'lá' },
+          { t: '  }' },
+          { t: '}' },
+        ]}
+        hot={[[0, 1], [2, 3, 4], [5, 6]][s]}
+      />
+      <Col gap={12}>
+        <Struct kind="pt" name="V = 0" w={300} hot={s === 0}>
+          <p className="mono text-[16px]">bỏ qua</p>
+        </Struct>
+        <Struct kind="pt" name="V = 1, R=W=X=0" w={300} hot={s === 1}>
+          <p className="mono text-[16px]">nhánh: đệ quy xuống PTE2PA(pte)</p>
+        </Struct>
+        <Struct kind="pt" name="V = 1, có R/W/X" w={300} hot={s === 2}>
+          <p className="mono text-[16px]">lá: vmprint in rồi dừng</p>
+        </Struct>
+      </Col>
     </Row>
   ),
 })
@@ -714,7 +735,11 @@ const QA = LAB2_SLIDES.find((s) => s.id === 'lab2-qa')!
 
 export const LAB2_V2 = [
   TERMS,
+  L2_OVERVIEW,
   PROBLEM,
+  L2_REGIONS,
+  L2_PPN,
+  L2_WALKCODE,
   SV39,
   PTE,
   FREERAM_XV6,

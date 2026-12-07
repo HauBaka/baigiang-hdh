@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 const MAX_CHARS = 700
 
 test('no layout overflow on any slide step; report text density', async ({ page }) => {
+  test.setTimeout(900000)
   await page.goto('/#/1/0')
   await page.waitForSelector('[data-stage="true"]')
   const counter = await page.locator('span.tabular-nums').last().innerText()
