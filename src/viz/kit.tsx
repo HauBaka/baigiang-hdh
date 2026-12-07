@@ -962,7 +962,7 @@ export function CodeBox({
   return (
     <motion.div
       className="overflow-hidden rounded-[8px]"
-      style={{ width: w, background: T.paper3, border: `1.5px solid ${alpha(c, 0.45)}`, borderLeft: `7px solid ${c}` }}
+      style={{ width: w, background: T.paper3, border: `1.5px solid ${alpha(c, 0.45)}` }}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
